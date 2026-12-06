@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, CheckCircle2, LockKeyhole, ShieldCheck, Warehouse } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -126,6 +127,11 @@ export default function LoginPage() {
               Enter operations <ArrowRight className="h-4 w-4" />
             </Button>
           </form>
+
+          <p className="mt-4 text-center text-sm text-steel-500">
+            Don't have an account?{" "}
+            <Link href="/register" className="font-semibold text-ember-700 hover:underline">Register</Link>
+          </p>
 
           <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-steel-400">
             <Boxes className="h-3.5 w-3.5" /> SupplySphere v1.0 · Orion manufacturing assessment
