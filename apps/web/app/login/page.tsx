@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { Logo } from '@/components/logo';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import { ApiError } from '@/lib/api';
-import { DEMO_ACCOUNTS, useAuth } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -127,29 +127,6 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-8 rounded-2xl border border-steel-200 bg-white/70 p-4 shadow-sm">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-steel-500">
-              Demo roles · password SupplySphere!2026
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  onClick={() => {
-                    setValue('email', account.email, { shouldValidate: true });
-                    setValue('password', 'SupplySphere!2026', { shouldValidate: true });
-                  }}
-                  className="rounded-lg border border-steel-200 bg-white px-2.5 py-2 text-left text-xs font-medium text-steel-600 transition hover:border-ember-300 hover:bg-ember-50 hover:text-ember-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember-500"
-                >
-                  {account.label}
-                  <span className="mt-0.5 block truncate text-[10px] font-normal text-steel-400">
-                    {account.email}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
           <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-steel-400">
             <Boxes className="h-3.5 w-3.5" /> SupplySphere v1.0 · Orion manufacturing assessment
           </p>

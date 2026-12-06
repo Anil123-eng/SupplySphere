@@ -89,12 +89,3 @@ export const ROLE_LABELS: Record<string, string> = {
   FINANCE_OFFICER: 'Finance officer',
 };
 
-export const DEMO_ACCOUNTS = [
-  { label: 'Administrator', email: 'admin@supplysphere.local' },
-  { label: 'Procurement', email: 'procurement@supplysphere.local' },
-  { label: 'Warehouse', email: 'warehouse@supplysphere.local' },
-  { label: 'Production', email: 'planner@supplysphere.local' },
-  { label: 'Quality', email: 'quality@supplysphere.local' },
-  { label: 'Finance', email: 'finance@supplysphere.local' },
-  { label: 'Supplier', email: 'supplier@northstar.example' },
-];
