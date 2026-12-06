@@ -7,8 +7,8 @@ import { asyncHandler } from '../../lib/asyncHandler';
 import { sendData } from '../../lib/http';
 import { validate, validatedBody } from '../../middleware/validate';
 import { authenticate } from '../../middleware/auth';
-import { loginRateLimit } from '../../middleware/rateLimit';
-import { login, REFRESH_COOKIE, refreshSession, revokeSession } from './service';
+import { loginRateLimit, registerRateLimit } from '../../middleware/rateLimit';
+import { login, register, REFRESH_COOKIE, refreshSession, revokeSession } from './service';
 
 const cookieOptions = {
   httpOnly: true,
@@ -23,7 +23,32 @@ const loginSchema = z.object({
   password: z.string().min(1).max(200),
 });
 
+const registerSchema = z.object({
+  fullName: z.string().trim().min(1).max(200),
+  email: z.string().email().max(254),
+  password: z.string().min(8).max(200),
+  confirmPassword: z.string().min(1).max(200),
+}).refine((v) => v.password === v.confirmPassword, {
+  message: 'Passwords do not match',
+  path: ['confirmPassword'],
+});
+
 export const authRouter = Router();
+
+authRouter.post(
+  '/register',
+  registerRateLimit,
+  validate({ body: registerSchema }),
+  asyncHandler(async (req, res) => {
+    const { fullName, email, password } = validatedBody<z.infer<typeof registerSchema>>(req);
+    const session = await register(email, password, fullName, req.get('user-agent'), req.ip);
+    res.cookie(REFRESH_COOKIE, session.refreshToken, cookieOptions);
+    sendData(res, {
+      accessToken: session.accessToken,
+      user: session.user,
+    });
+  }),
+);
 
 authRouter.post(
   '/login',

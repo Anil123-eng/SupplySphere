@@ -1,13 +1,16 @@
- 'use client';
+'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, CheckCircle2, LockKeyhole, ShieldCheck, Warehouse } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Logo } from '@/components/logo';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input, Notice } from '@/components/ui';
+import { ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 
 const schema = z
   .object({
@@ -24,12 +27,20 @@ const schema = z
 type FormValues = z.infer<typeof schema>;
 
 export default function RegisterPage() {
+  const { register: registerUser } = useAuth();
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
-  const onSubmit = async () => {
-    setMessage('Registration is currently unavailable. Please contact your administrator to request an account.');
+  const onSubmit = async (values: FormValues) => {
+    setError(null);
+    try {
+      await registerUser(values.email, values.password, values.fullName);
+      router.push('/login?registered=true');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Registration failed. Please try again.');
+    }
   };
 
   return (
@@ -64,10 +75,9 @@ export default function RegisterPage() {
               <LockKeyhole className="h-3.5 w-3.5 text-ember-500" /> Secure access
             </div>
             <h2 className="text-3xl font-extrabold tracking-tight text-ink-950">Create account</h2>
-            <p className="mt-2 text-sm text-steel-500">Account registration is currently unavailable. Please contact your administrator to request an account.</p>
-            {message ? <p className="mt-2 text-sm text-red-600">{message}</p> : null}
           </div>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+            {error ? <Notice>{error}</Notice> : null}
             <Field label="Full name" htmlFor="fullName" error={errors.fullName?.message}>
               <Input id="fullName" autoComplete="name" placeholder="Your name" {...register('fullName')} aria-invalid={Boolean(errors.fullName)} />
             </Field>
@@ -85,7 +95,7 @@ export default function RegisterPage() {
                 {showPassword ? 'Hide password' : 'Show password'}
               </button>
             </div>
-            <Button type="submit" className="w-full" loading={isSubmitting} onClick={() => setMessage('Registration is currently unavailable. Please contact your administrator to request an account.')}>
+            <Button type="submit" className="w-full" loading={isSubmitting}>
               Create account <ArrowRight className="h-4 w-4" />
             </Button>
           </form>

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { config } from '../../config';
 import { prisma } from '../../db';
 import { asyncHandler } from '../../lib/asyncHandler';
-import { badRequest } from '../../lib/errors';
+import { badRequest, serviceUnavailable } from '../../lib/errors';
 import { sendData } from '../../lib/http';
 import { Permissions } from '../../lib/permissions';
 import { requirePermission } from '../../middleware/rbac';
@@ -16,13 +16,21 @@ async function proxyAnalytics(path: string, query: Record<string, unknown>) {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   }
   const url = `${config.analyticsServiceUrl}${path}${params.size ? `?${params.toString()}` : ''}`;
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(10_000),
-    headers: {
-      'x-service-token': config.pythonServiceToken,
-      accept: 'application/json',
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        'x-service-token': config.pythonServiceToken,
+        accept: 'application/json',
+      },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw serviceUnavailable('Analytics service timed out');
+    }
+    throw serviceUnavailable('Analytics service is unavailable');
+  }
   const text = await response.text();
   if (!response.ok) {
     throw badRequest(`Analytics service rejected the request (${response.status})`, text.slice(0, 1000));

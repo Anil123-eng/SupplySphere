@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, BarChart3, CalendarClock, Factory, Search, ShieldCheck, Truck } from 'lucide-react';
+import { AlertTriangle, BarChart3, CalendarClock, Factory, RefreshCw, Search, ShieldCheck, Truck, X } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, ErrorState, LoadingBlock, PageHeader, Select, StatCard, TableShell, Td, Th } from '@/components/ui';
 import { money, percentage, quantity, titleCase } from '@/lib/format';
 import { useAnalyticsReport, usePlanningSnapshot } from '@/lib/queries';
+import { useAuth } from '@/lib/auth';
 
 type ReportKey = 'supplier-performance' | 'inventory-aging' | 'production-yield' | 'order-fulfillment' | 'downtime';
 
@@ -17,13 +18,23 @@ const REPORTS: Array<{ key: ReportKey; label: string; icon: typeof BarChart3 }> 
   { key: 'downtime', label: 'Downtime', icon: AlertTriangle },
 ];
 
+function isServiceUnavailableError(error: unknown): boolean {
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = String((error as { message: string }).message).toLowerCase();
+    return message.includes('analytics service is unavailable') || message.includes('analytics service timed out');
+  }
+  return false;
+}
+
 export default function AnalyticsPage() {
   const [days, setDays] = useState(30);
   const [report, setReport] = useState<ReportKey>('supplier-performance');
   const [horizon, setHorizon] = useState(30);
+  const { can } = useAuth();
+  const canRunPlanning = can('planning.run');
 
   const analytics = useAnalyticsReport(report, days);
-  const planning = usePlanningSnapshot(horizon);
+  const planning = usePlanningSnapshot(horizon, canRunPlanning);
 
   const body = analytics.data?.data as
     | { generatedAt?: string; filters?: Record<string, unknown>; summary?: Record<string, unknown>; rows?: Array<Record<string, unknown>> }
@@ -44,8 +55,54 @@ export default function AnalyticsPage() {
       }
     | undefined;
 
+  const isAnalyticsUnavailable = analytics.isError && isServiceUnavailableError(analytics.error);
+
+  useEffect(() => {
+    if (isAnalyticsUnavailable && process.env.NODE_ENV === 'development') {
+      console.warn('[Analytics] Service unavailable, retrying in 30s:', analytics.error);
+    }
+  }, [isAnalyticsUnavailable, analytics.error]);
+
+  useEffect(() => {
+    if (!isAnalyticsUnavailable) return;
+
+    const interval = setInterval(() => {
+      analytics.refetch();
+    }, 30_000);
+
+    return () => clearInterval(interval);
+  }, [isAnalyticsUnavailable, analytics]);
+
   return (
     <div className="space-y-6">
+      {isAnalyticsUnavailable && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3"
+          aria-live="polite"
+        >
+          <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0" aria-hidden />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-amber-800">Analytics service unavailable</p>
+            <p className="mt-0.5 text-sm text-amber-700">
+              Analytics widgets are empty. The service will automatically retry every 30 seconds.
+            </p>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => analytics.refetch()} aria-label="Retry analytics">
+            <RefreshCw className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => analytics.refetch()}
+            className="ml-1"
+            aria-label="Dismiss"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
+
       <PageHeader
         eyebrow="Decision support"
         title="Operations analytics"
@@ -65,16 +122,25 @@ export default function AnalyticsPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Supplier average score" value={summary.averageScore !== undefined ? `${summary.averageScore}%` : '—'} icon={<ShieldCheck className="h-5 w-5" />} tone="green" />
-        <StatCard label="Total spend" value={summary.totalSpend !== undefined ? money(Number(summary.totalSpend)) : '—'} tone="blue" />
+        <StatCard
+          label="Supplier average score"
+          value={isAnalyticsUnavailable ? '—' : summary.averageScore !== undefined ? `${summary.averageScore}%` : '—'}
+          icon={<ShieldCheck className="h-5 w-5" />}
+          tone="green"
+        />
+        <StatCard
+          label="Total spend"
+          value={isAnalyticsUnavailable ? '—' : summary.totalSpend !== undefined ? money(Number(summary.totalSpend)) : '—'}
+          tone="blue"
+        />
         <StatCard
           label="Production yield"
-          value={summary.yieldPercent !== undefined ? percentage(Number(summary.yieldPercent)) : '—'}
+          value={isAnalyticsUnavailable ? '—' : summary.yieldPercent !== undefined ? percentage(Number(summary.yieldPercent)) : '—'}
           icon={<Factory className="h-5 w-5" />}
         />
         <StatCard
           label="Downtime"
-          value={summary.totalHours !== undefined ? `${summary.totalHours} h` : '—'}
+          value={isAnalyticsUnavailable ? '—' : summary.totalHours !== undefined ? `${summary.totalHours} h` : '—'}
           icon={<AlertTriangle className="h-5 w-5" />}
           tone="amber"
         />
@@ -96,13 +162,49 @@ export default function AnalyticsPage() {
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-steel-500">Generated {body?.generatedAt ? new Date(body.generatedAt).toLocaleString() : '—'}</span>
+          <span className="text-[11px] text-steel-500">
+            Generated {body?.generatedAt ? new Date(body.generatedAt).toLocaleString() : isAnalyticsUnavailable ? 'service unavailable' : '—'}
+          </span>
         </div>
 
-        {analytics.isLoading ? (
+        {analytics.isLoading && !isAnalyticsUnavailable ? (
           <LoadingBlock rows={6} />
+        ) : isAnalyticsUnavailable ? (
+          <div className="space-y-4 p-4">
+            <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+              {Object.entries({
+                'Supplier average score': '—',
+                'Total spend': '—',
+                'Production yield': '—',
+                'Downtime': '—',
+              }).map(([key, value]) => (
+                <div key={key} className="rounded-xl border border-steel-100 bg-steel-50/60 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-steel-500">{key}</p>
+                  <p className="mt-1 text-lg font-bold text-ink-950">{value}</p>
+                </div>
+              ))}
+            </div>
+            <EmptyState
+              icon={<BarChart3 className="h-6 w-6" />}
+              title="Analytics service unavailable"
+              description="Start the analytics service on port 8002 to view report data. Auto-retry in 30 seconds."
+            />
+          </div>
         ) : analytics.isError ? (
-          <ErrorState message={(analytics.error as Error).message} onRetry={() => analytics.refetch()} />
+          <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-6 py-10 text-center">
+            <AlertTriangle className="h-6 w-6 text-red-600" aria-hidden />
+            <div>
+              <p className="font-semibold text-red-800">Something went wrong</p>
+              <p className="mt-1 text-sm text-red-700">
+                {analytics.error && typeof analytics.error === 'object' && 'message' in analytics.error
+                  ? String((analytics.error as { message: string }).message)
+                  : 'An unexpected error occurred'}
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => analytics.refetch()}>
+              <RefreshCw className="h-3.5 w-3.5" /> Try again
+            </Button>
+          </div>
         ) : rows.length === 0 ? (
           <EmptyState
             icon={<BarChart3 className="h-6 w-6" />}
@@ -141,20 +243,29 @@ export default function AnalyticsPage() {
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-steel-500">Horizon</span>
-            <Select value={horizon} onChange={(event) => setHorizon(Number(event.target.value))} className="w-28">
+            <Select value={horizon} onChange={(event) => setHorizon(Number(event.target.value))} className="w-28" disabled={!canRunPlanning}>
               {[14, 30, 60, 90].map((value) => (
                 <option key={value} value={value}>
                   {value} days
                 </option>
               ))}
             </Select>
-            <Button variant="secondary" size="sm" onClick={() => planning.refetch()} loading={planning.isFetching}>
-              <Search className="h-3.5 w-3.5" /> Run
-            </Button>
+            {canRunPlanning ? (
+              <Button variant="secondary" size="sm" onClick={() => planning.refetch()} loading={planning.isFetching}>
+                <Search className="h-3.5 w-3.5" /> Run
+              </Button>
+            ) : (
+              <Badge tone="slate" className="text-[11px]">Planning permission required</Badge>
+            )}
           </div>
         </div>
 
-        {planning.isLoading ? (
+        {!canRunPlanning ? (
+          <div className="rounded-xl border border-steel-200 bg-steel-50/60 p-4 text-center">
+            <p className="text-sm font-semibold text-ink-900">MRP planning requires the <code className="font-mono text-ember-700">planning.run</code> permission</p>
+            <p className="mt-1 text-xs text-steel-500">Contact an administrator if you need access to run Material Requirements Planning.</p>
+          </div>
+        ) : planning.isLoading ? (
           <LoadingBlock rows={5} />
         ) : planning.isError ? (
           <ErrorState message={(planning.error as Error).message} onRetry={() => planning.refetch()} />
@@ -297,4 +408,3 @@ function formatCell(value: unknown, column: string, report: ReportKey) {
   if (column === 'status') return <Badge tone="slate">{titleCase(String(value))}</Badge>;
   return String(value);
 }
-

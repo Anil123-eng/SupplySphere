@@ -19,6 +19,8 @@ export interface SessionUser {
   department: string | null;
 }
 
+const DEFAULT_ROLE: Role = 'WAREHOUSE_OPERATOR';
+
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -45,6 +47,87 @@ async function issueRefreshToken(userId: string, userAgent?: string, ipAddress?:
     },
   });
   return { raw, token, expiresAt };
+}
+
+export async function register(
+  email: string,
+  password: string,
+  name: string,
+  userAgent?: string,
+  ipAddress?: string,
+) {
+  const normalizedEmail = email.toLowerCase().trim();
+  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (existing) throw conflict('Email already registered');
+
+  const passwordHash = await bcrypt.hash(password, 12);
+
+  let defaultPlant = await prisma.plant.findFirst({
+    orderBy: { createdAt: 'asc' },
+  });
+  if (!defaultPlant) {
+    defaultPlant = await prisma.plant.create({
+      data: { code: 'DEFAULT', name: 'Default Plant', timezone: 'UTC' },
+    });
+  }
+
+  const warehouses = await prisma.warehouse.findMany({
+    where: { plantId: defaultPlant.id, isActive: true },
+    select: { id: true },
+  });
+
+  const user = await prisma.$transaction(async (tx) => {
+    const createdUser = await tx.user.create({
+      data: {
+        email: normalizedEmail,
+        passwordHash,
+        name: name.trim(),
+        role: DEFAULT_ROLE,
+        plantId: defaultPlant.id,
+        isActive: true,
+      },
+    });
+
+    if (warehouses.length > 0) {
+      await tx.userWarehouseAccess.createMany({
+        data: warehouses.map((wh) => ({
+          userId: createdUser.id,
+          warehouseId: wh.id,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    return tx.user.findUniqueOrThrow({
+      where: { id: createdUser.id },
+      include: {
+        warehouseAccess: { select: { warehouseId: true } },
+        plant: { select: { id: true, code: true, name: true } },
+        supplier: { select: { id: true, code: true, name: true } },
+      },
+    });
+  });
+
+  const refresh = await issueRefreshToken(user.id, userAgent, ipAddress);
+
+  return {
+    accessToken: accessTokenFor(user),
+    refreshToken: refresh.raw,
+    refreshExpiresAt: refresh.expiresAt,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      plantId: user.plantId,
+      supplierId: user.supplierId,
+      department: user.department,
+      warehouseIds: user.warehouseAccess.map((access) => access.warehouseId),
+      permissions: permissionsForRole(user.role),
+      plant: user.plant,
+      supplier: user.supplier,
+    },
+  };
 }
 
 export async function login(

@@ -56,6 +56,36 @@ export async function loginRequest(email: string, password: string): Promise<Log
   return payload.data;
 }
 
+export async function registerRequest(
+  email: string,
+  password: string,
+  fullName: string,
+  confirmPassword: string,
+): Promise<LoginResponse> {
+  const response = await fetch(`${API_URL}/auth/register`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password, fullName, confirmPassword }),
+  });
+  const payload = (await response.json().catch(() => null)) as
+    | ApiEnvelope<LoginResponse>
+    | { error?: { code?: string; message?: string; details?: unknown; requestId?: string } }
+    | null;
+  if (!response.ok || !payload || !('data' in payload)) {
+    const error = payload && 'error' in payload ? payload.error : undefined;
+    throw new ApiError(
+      error?.message ?? 'Registration failed',
+      response.status,
+      error?.code ?? 'NETWORK_ERROR',
+      error?.details,
+      error?.requestId,
+    );
+  }
+  accessToken = payload.data.accessToken;
+  return payload.data;
+}
+
 export async function refreshRequest(): Promise<LoginResponse | null> {
   const response = await fetch(`${API_URL}/auth/refresh`, {
     method: 'POST',

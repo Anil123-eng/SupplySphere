@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, CheckCircle2, LockKeyhole, ShieldCheck, Warehouse } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -22,11 +22,12 @@ type FormValues = z.infer<typeof schema>;
 export default function LoginPage() {
   const { user, isLoading, login } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
@@ -34,10 +35,14 @@ export default function LoginPage() {
     if (!isLoading && user) {
       router.replace(user.role === 'SUPPLIER' ? '/procurement' : '/dashboard');
     }
-  }, [isLoading, router, user]);
+    if (searchParams.get('registered') === 'true') {
+      setSuccess(true);
+    }
+  }, [isLoading, router, user, searchParams]);
 
   const onSubmit = async (values: FormValues) => {
     setError(null);
+    setSuccess(false);
     try {
       const signedIn = await login(values.email, values.password);
       router.replace(signedIn.role === 'SUPPLIER' ? '/procurement' : '/dashboard');
@@ -103,6 +108,9 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
             {error ? <Notice>{error}</Notice> : null}
+            {success ? (
+              <Notice tone="success">Account created successfully. Please sign in.</Notice>
+            ) : null}
             <Field label="Work email" htmlFor="email" error={errors.email?.message}>
               <Input
                 id="email"

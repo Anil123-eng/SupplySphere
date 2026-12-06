@@ -27,3 +27,16 @@ export const loginRateLimit = rateLimit({
     },
   },
 });
+
+export const registerRateLimit = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: config.isTest ? 1_000 : 1_000,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many registration attempts. Try again later.',
+    },
+  },
+});
