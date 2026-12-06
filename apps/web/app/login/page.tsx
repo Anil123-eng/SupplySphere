@@ -1,10 +1,10 @@
-'use client';
+﻿'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, CheckCircle2, LockKeyhole, ShieldCheck, Warehouse } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Logo } from '@/components/logo';
@@ -19,7 +19,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-export default function LoginPage() {
+function LoginForm() {
   const { user, isLoading, login } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -68,7 +68,7 @@ export default function LoginPage() {
           </h1>
           <p className="mt-5 max-w-lg text-sm leading-6 text-white/60">
             One operational truth across procurement, receiving, inventory, production,
-            quality and dispatch — enforced by transactional APIs and a traceable stock ledger.
+            quality and dispatch â€” enforced by transactional APIs and a traceable stock ledger.
           </p>
           <div className="mt-10 grid grid-cols-2 gap-4">
             {[
@@ -142,10 +142,19 @@ export default function LoginPage() {
           </p>
 
           <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-steel-400">
-            <Boxes className="h-3.5 w-3.5" /> SupplySphere v1.0 · Orion manufacturing assessment
+            <Boxes className="h-3.5 w-3.5" /> SupplySphere v1.0 Â· Orion manufacturing assessment
           </p>
         </div>
       </section>
     </main>
   );
 }
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Loading login...</div>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
