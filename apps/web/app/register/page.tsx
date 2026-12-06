@@ -1,8 +1,7 @@
-﻿'use client';
+ 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, CheckCircle2, LockKeyhole, ShieldCheck, Warehouse } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -26,14 +25,11 @@ type FormValues = z.infer<typeof schema>;
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  const [message, setMessage] = useState<string | null>(null);
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const onSubmit = async () => {
-    // Backend registration endpoint is not implemented; no account is created.
+    setMessage('Registration is currently unavailable. Please contact your administrator to request an account.');
   };
 
   return (
@@ -41,31 +37,16 @@ export default function RegisterPage() {
       <section className="relative hidden overflow-hidden bg-ink-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="absolute -right-40 -top-40 h-[34rem] w-[34rem] rounded-full border border-white/10" />
         <div className="absolute -bottom-56 -left-32 h-[38rem] w-[38rem] rounded-full bg-ember-500/10 blur-3xl" />
-        <div className="relative">
-          <Logo light />
-        </div>
+        <div className="relative"><Logo light /></div>
         <div className="relative max-w-xl">
-          <p className="mb-4 text-xs font-bold uppercase tracking-[0.24em] text-ember-400">
-            Manufacturing operations platform
-          </p>
-          <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight xl:text-5xl">
-            Every material. Every batch. Every movement.
-          </h1>
-          <p className="mt-5 max-w-lg text-sm leading-6 text-white/60">
-            One operational truth across procurement, receiving, inventory, production,
-            quality and dispatch — enforced by transactional APIs and a traceable stock ledger.
-          </p>
+          <p className="mb-4 text-xs font-bold uppercase tracking-[0.24em] text-ember-400">Manufacturing operations platform</p>
+          <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight xl:text-5xl">Every material. Every batch. Every movement.</h1>
+          <p className="mt-5 max-w-lg text-sm leading-6 text-white/60">One operational truth across procurement, receiving, inventory, production, quality and dispatch.</p>
           <div className="mt-10 grid grid-cols-2 gap-4">
-            {[
-              ['Atomic reservations', 'No over-allocation under concurrent production orders'],
-              ['Batch traceability', 'Supplier lot to finished dispatch in one chain'],
-              ['Quality gates', 'Hold and release driven by inspection outcomes'],
-              ['Explainable planning', 'MRP with visible assumptions and shortages'],
-            ].map(([title, body]) => (
+            {['Atomic reservations','Batch traceability','Quality gates','Explainable planning'].map((title) => (
               <div key={title} className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
                 <CheckCircle2 className="mb-2 h-4 w-4 text-ember-400" />
                 <p className="text-sm font-semibold">{title}</p>
-                <p className="mt-1 text-xs leading-5 text-white/45">{body}</p>
               </div>
             ))}
           </div>
@@ -75,22 +56,17 @@ export default function RegisterPage() {
           <span className="flex items-center gap-1.5"><Warehouse className="h-4 w-4" /> Plant-scoped RBAC</span>
         </div>
       </section>
-
       <section className="flex items-center justify-center px-5 py-12 sm:px-10">
         <div className="w-full max-w-md">
-          <div className="mb-8 lg:hidden">
-            <Logo />
-          </div>
+          <div className="mb-8 lg:hidden"><Logo /></div>
           <div className="mb-8">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-steel-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-steel-500 shadow-sm">
               <LockKeyhole className="h-3.5 w-3.5 text-ember-500" /> Secure access
             </div>
             <h2 className="text-3xl font-extrabold tracking-tight text-ink-950">Create account</h2>
-            <p className="mt-2 text-sm text-steel-500">
-              Account registration is currently unavailable. Please contact your administrator to request an account.
-            </p>
+            <p className="mt-2 text-sm text-steel-500">Account registration is currently unavailable. Please contact your administrator to request an account.</p>
+            {message ? <p className="mt-2 text-sm text-red-600">{message}</p> : null}
           </div>
-
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
             <Field label="Full name" htmlFor="fullName" error={errors.fullName?.message}>
               <Input id="fullName" autoComplete="name" placeholder="Your name" {...register('fullName')} aria-invalid={Boolean(errors.fullName)} />
@@ -109,16 +85,14 @@ export default function RegisterPage() {
                 {showPassword ? 'Hide password' : 'Show password'}
               </button>
             </div>
-            <Button type="submit" className="w-full" loading={isSubmitting}>
+            <Button type="submit" className="w-full" loading={isSubmitting} onClick={() => setMessage('Registration is currently unavailable. Please contact your administrator to request an account.')}>
               Create account <ArrowRight className="h-4 w-4" />
             </Button>
           </form>
-
           <p className="mt-4 text-center text-sm text-steel-500">
             Already have an account?{' '}
             <Link href="/login" className="font-semibold text-ember-700 hover:underline">Sign in</Link>
           </p>
-
           <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-steel-400">
             <Boxes className="h-3.5 w-3.5" /> SupplySphere v1.0 . Orion manufacturing assessment
           </p>
@@ -127,4 +101,3 @@ export default function RegisterPage() {
     </main>
   );
 }
-
