@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate -w @supplysphere/api
+      - run: npm run lint -w @supplysphere/api
+      - run: npm run typecheck -w @supplysphere/api
+      - run: npm run test -w @supplysphere/api
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run lint -w @supplysphere/web
+      - run: npm run typecheck -w @supplysphere/web
+      - run: npm run test -w @supplysphere/web
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r services/planning/requirements.txt -r services/analytics/requirements.txt
+      - run: python -m pytest services/planning/tests services/analytics/tests -q
