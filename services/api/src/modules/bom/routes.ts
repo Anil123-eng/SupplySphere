@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { Decimal } from '@prisma/client/runtime/library';
 import { z } from 'zod';
 import { prisma } from '../../db';
-import { assertPlantAccess } from '../../lib/authz';
 import { asyncHandler } from '../../lib/asyncHandler';
 import { audit } from '../../lib/audit';
 import { badRequest, conflict, notFound } from '../../lib/errors';

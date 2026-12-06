@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, BarChart3, CalendarClock, Factory, Search, ShieldCheck, Truck } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, ErrorState, LoadingBlock, PageHeader, ProgressBar, Select, StatCard, TableShell, Td, Th } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, LoadingBlock, PageHeader, Select, StatCard, TableShell, Td, Th } from '@/components/ui';
 import { money, percentage, quantity, titleCase } from '@/lib/format';
 import { useAnalyticsReport, usePlanningSnapshot } from '@/lib/queries';
 
@@ -297,3 +297,4 @@ function formatCell(value: unknown, column: string, report: ReportKey) {
   if (column === 'status') return <Badge tone="slate">{titleCase(String(value))}</Badge>;
   return String(value);
 }
+

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { Factory, FlaskConical, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, Notice, PageHeader, Select, StatCard, StatusBadge, TableShell, Td, Textarea, Th } from '@/components/ui';
@@ -465,7 +465,6 @@ function CreateBomModal({
     },
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
-  const lines = useWatch({ control, name: 'lines' });
   const itemId = watch('itemId');
 
   useEffect(() => {
@@ -748,3 +747,4 @@ function WorkOrderModal({ id, onClose, onChanged }: { id: string | null; onClose
     </Modal>
   );
 }
+

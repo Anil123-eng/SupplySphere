@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { Plus, Truck, Trash2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, Notice, PageHeader, Select, StatCard, StatusBadge, TableShell, Td, Th } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, Notice, PageHeader, Select, StatCard, StatusBadge, TableShell, Td, Th } from '@/components/ui';
 import { Pagination, SearchInput } from '@/components/pagination';
-import { dateTime, quantity, titleCase } from '@/lib/format';
+import { dateTime, titleCase } from '@/lib/format';
 import {
   useBalances,
   useCreateDispatch,
@@ -442,3 +442,4 @@ function ShipModal({
     </Modal>
   );
 }
+

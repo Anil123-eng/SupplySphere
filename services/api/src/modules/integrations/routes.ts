@@ -11,7 +11,7 @@ import { paginationArgs, paginationSchema } from '../../lib/pagination';
 import { Permissions } from '../../lib/permissions';
 import { validate, validatedBody, validatedParams, validatedQuery } from '../../middleware/validate';
 import { requirePermission } from '../../middleware/rbac';
-import { createIntegrationJob, executeIntegrationJob, runSynchronouslyOrQueue } from './service';
+import { createIntegrationJob, runSynchronouslyOrQueue } from './service';
 
 const syncSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(160),

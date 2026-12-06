@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import express, { Router } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { config } from './config';

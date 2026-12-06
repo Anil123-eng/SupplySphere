@@ -10,7 +10,6 @@ import {
   useAdjustStock,
   useBalances,
   useBatchTrace,
-  useItems,
   useLedger,
   useReconcileInventory,
   useWarehouses,
@@ -43,7 +42,6 @@ export default function WarehousePage() {
   const [reconcileResult, setReconcileResult] = useState<Record<string, unknown> | null>(null);
 
   const warehouses = useWarehouses();
-  const items = useItems({ pageSize: 100, active: 'true' });
   const balances = useBalances({ page, pageSize: 15, search: search || undefined, warehouseId: warehouseId || undefined });
   const ledger = useLedger({ page, pageSize: 20, warehouseId: warehouseId || undefined });
   const reconcile = useReconcileInventory();
@@ -457,3 +455,4 @@ function TraceModal({ batchId, onClose }: { batchId: string | null; onClose: () 
     </Modal>
   );
 }
+

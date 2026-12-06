@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { conflict, notFound } from '../../lib/errors';
-import { documentNumber } from '../../lib/ids';
+
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
