@@ -1,0 +1,1274 @@
+openapi: 3.0.3
+info:
+  title: SupplySphere API
+  version: 1.0.0
+  description: |
+    Procurement, warehouse, production, quality and dispatch platform.
+
+    * Every endpoint under `/api/v1` requires a short-lived JWT access token
+      (`Authorization: Bearer <token>`), except `/auth/login`, `/auth/refresh`
+      and `/auth/logout`.
+    * Every response is wrapped as `{ "data": ..., "meta": ... }`.
+    * Errors follow `{ "error": { "code", "message", "details", "requestId" } }`.
+    * Mutating stock endpoints are transactional and idempotent where noted.
+    * Python planning/analytics services are internal and never exposed publicly.
+servers:
+  - url: http://localhost:4000
+    description: Local development
+  - url: http://localhost/api
+    description: Docker Compose behind Caddy (prefix /api)
+security:
+  - bearerAuth: []
+tags:
+  - name: Health
+  - name: Auth
+  - name: Suppliers
+  - name: Items
+  - name: Warehouses
+  - name: Procurement
+  - name: Goods receipts
+  - name: Inventory
+  - name: BOM
+  - name: Production
+  - name: Quality
+  - name: Dispatch
+  - name: Reports
+  - name: Planning
+  - name: Integrations
+  - name: Admin
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      security: []
+      responses:
+        '200': { description: Process is alive }
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe (database + Redis)
+      security: []
+      responses:
+        '200': { description: Ready or degraded }
+        '503': { description: Not ready }
+  /metrics:
+    get:
+      tags: [Health]
+      summary: Prometheus metrics
+      security: []
+      responses:
+        '200': { description: Metrics in text exposition format }
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in and receive an access token plus refresh cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { description: Too many login attempts }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token cookie and issue a new access token
+      security: []
+      responses:
+        '200':
+          description: Refreshed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the refresh token and clear the cookie
+      security: []
+      responses:
+        '200': { description: Logged out }
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user, role, permissions and warehouse scope
+      responses:
+        '200':
+          description: Current session user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/SessionUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/suppliers:
+    get:
+      tags: [Suppliers]
+      summary: List suppliers
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, INACTIVE, BLOCKED] }
+      responses:
+        '200': { $ref: '#/components/responses/SupplierList' }
+    post:
+      tags: [Suppliers]
+      summary: Create a supplier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierInput' }
+      responses:
+        '201': { description: Created }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/suppliers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Suppliers]
+      summary: Get a supplier
+      responses:
+        '200': { description: Supplier }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Suppliers]
+      summary: Update a supplier
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierInput' }
+      responses:
+        '200': { description: Updated }
+
+  /api/v1/items:
+    get:
+      tags: [Items]
+      summary: List items
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: type
+          in: query
+          schema: { type: string, enum: [RAW_MATERIAL, COMPONENT, FINISHED_GOOD, PACKAGING] }
+        - name: active
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+      responses:
+        '200': { $ref: '#/components/responses/ItemList' }
+    post:
+      tags: [Items]
+      summary: Create an item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemInput' }
+      responses:
+        '201': { description: Created }
+  /api/v1/items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Items]
+      summary: Get an item with UoM conversions
+      responses:
+        '200': { description: Item }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Items]
+      summary: Update an item
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemInput' }
+      responses:
+        '200': { description: Updated }
+  /api/v1/items/{id}/conversions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Items]
+      summary: Add a unit-of-measure conversion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromUom, toUom, factor]
+              properties:
+                fromUom: { type: string, example: KG }
+                toUom: { type: string, example: G }
+                factor: { type: number, example: 1000 }
+      responses:
+        '201': { description: Created }
+
+  /api/v1/warehouses:
+    get:
+      tags: [Warehouses]
+      summary: List warehouses
+      responses:
+        '200': { description: Warehouses }
+    post:
+      tags: [Warehouses]
+      summary: Create a warehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plantId, code, name, type]
+              properties:
+                plantId: { type: string, format: uuid }
+                code: { type: string }
+                name: { type: string }
+                type: { type: string, enum: [RAW, FINISHED, QUARANTINE, TRANSIT] }
+      responses:
+        '201': { description: Created }
+  /api/v1/warehouses/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Warehouses]
+      summary: Get a warehouse with bins and balances
+      responses:
+        '200': { description: Warehouse }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/warehouses/{id}/bins:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Warehouses]
+      summary: Create a bin inside a warehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+                zone: { type: string }
+      responses:
+        '201': { description: Created }
+
+  /api/v1/purchase-orders:
+    get:
+      tags: [Procurement]
+      summary: List purchase orders (plant/supplier scoped)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, PENDING_APPROVAL, APPROVED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED, REJECTED]
+      responses:
+        '200': { $ref: '#/components/responses/PurchaseOrderList' }
+    post:
+      tags: [Procurement]
+      summary: Create a draft purchase order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PurchaseOrderInput' }
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/purchase-orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Procurement]
+      summary: Get a purchase order with lines and receipts
+      responses:
+        '200': { description: Purchase order }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/purchase-orders/{id}/submit:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Procurement]
+      summary: Submit a draft purchase order for approval
+      responses:
+        '200': { description: Submitted }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/purchase-orders/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Procurement]
+      summary: Approve a purchase order (approval limit applied)
+      responses:
+        '200': { description: Approved }
+        '403': { description: Exceeds the approver limit }
+  /api/v1/purchase-orders/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Procurement]
+      summary: Reject a purchase order
+      responses:
+        '200': { description: Rejected }
+  /api/v1/purchase-orders/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Procurement]
+      summary: Cancel a purchase order
+      responses:
+        '200': { description: Cancelled }
+
+  /api/v1/goods-receipts:
+    get:
+      tags: [Goods receipts]
+      summary: List goods receipts
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: Goods receipts }
+    post:
+      tags: [Goods receipts]
+      summary: Post a goods receipt (idempotent, transactional)
+      description: |
+        Creates a quarantined supplier batch, a stock ledger entry and an
+        incoming quality inspection inside a single transaction. Replaying the
+        same `idempotencyKey` returns the original receipt and the
+        `Idempotent-Replay: true` header instead of posting stock twice.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoodsReceiptInput' }
+      responses:
+        '201':
+          description: Receipt posted
+          headers:
+            Idempotent-Replay: { schema: { type: string, enum: ['false'] } }
+        '200':
+          description: Replayed existing receipt
+          headers:
+            Idempotent-Replay: { schema: { type: string, enum: ['true'] } }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/goods-receipts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Goods receipts]
+      summary: Get a goods receipt with lines and batches
+      responses:
+        '200': { description: Goods receipt }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/inventory/balances:
+    get:
+      tags: [Inventory]
+      summary: Query stock balances by plant, warehouse, item and batch
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: warehouseId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: itemId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Inventory balances }
+  /api/v1/inventory/ledger:
+    get:
+      tags: [Inventory]
+      summary: Immutable stock ledger entries
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: batchId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: itemId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ledger entries }
+  /api/v1/inventory/adjustments:
+    post:
+      tags: [Inventory]
+      summary: Post a stock adjustment (idempotent, row-locked)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdjustmentInput' }
+      responses:
+        '201': { description: Adjustment posted }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/inventory/batches/{id}/trace:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Inventory]
+      summary: Full forward/backward batch traceability chain
+      responses:
+        '200': { description: Traceability chain }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/inventory/reconcile:
+    get:
+      tags: [Inventory]
+      summary: Reconcile balances against the ledger
+      responses:
+        '200': { description: Reconciliation report (HEALTHY or MISMATCH) }
+
+  /api/v1/boms:
+    get:
+      tags: [BOM]
+      summary: List bills of material
+      responses:
+        '200': { description: BOMs }
+    post:
+      tags: [BOM]
+      summary: Create a bill of material
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BomInput' }
+      responses:
+        '201': { description: Created }
+  /api/v1/boms/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [BOM]
+      summary: Get a BOM version
+      responses:
+        '200': { description: BOM }
+  /api/v1/boms/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [BOM]
+      summary: Approve a BOM version
+      responses:
+        '200': { description: Approved }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/work-orders:
+    get:
+      tags: [Production]
+      summary: List work orders
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Search'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, RELEASED, IN_PROGRESS, QUALITY_HOLD, DISPATCH_READY, COMPLETED, CANCELLED]
+      responses:
+        '200': { description: Work orders }
+    post:
+      tags: [Production]
+      summary: Create a draft work order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkOrderInput' }
+      responses:
+        '201': { description: Created }
+  /api/v1/work-orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Production]
+      summary: Get a work order with reservations and output batch
+      responses:
+        '200': { description: Work order }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/work-orders/{id}/release:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Production]
+      summary: Release and atomically reserve all BOM components
+      description: |
+        Uses a serializable transaction plus `SELECT ... FOR UPDATE` on the
+        candidate balance rows. If any component is short, the whole
+        transaction rolls back and the response reports `sku`/`shortfall`.
+      responses:
+        '200': { description: Released and reserved }
+        '409':
+          description: Insufficient stock or concurrent release conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/work-orders/{id}/consume:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Production]
+      summary: Consume reserved materials into production
+      responses:
+        '200': { description: Consumed }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/work-orders/{id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Production]
+      summary: Record production output and open the final inspection
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantityProduced]
+              properties:
+                quantityProduced: { type: number }
+                quantityRejected: { type: number, default: 0 }
+                notes: { type: string }
+      responses:
+        '200': { description: Completed with output batch and final inspection }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/work-orders/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Production]
+      summary: Cancel a work order and release reservations
+      responses:
+        '200': { description: Cancelled }
+  /api/v1/work-orders/downtime:
+    post:
+      tags: [Production]
+      summary: Record machine downtime
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                workOrderId: { type: string, format: uuid }
+                machine: { type: string }
+                minutes: { type: number }
+                reason: { type: string }
+      responses:
+        '201': { description: Recorded }
+
+  /api/v1/quality:
+    get:
+      tags: [Quality]
+      summary: List inspections
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDING, PASSED, FAILED, PARTIAL] }
+      responses:
+        '200': { description: Inspections }
+    post:
+      tags: [Quality]
+      summary: Create a quality inspection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InspectionInput' }
+      responses:
+        '201': { description: Created }
+  /api/v1/quality/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Quality]
+      summary: Get an inspection with results
+      responses:
+        '200': { description: Inspection }
+  /api/v1/quality/{id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Quality]
+      summary: Complete an inspection and apply batch/work-order release rules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InspectionResultInput' }
+      responses:
+        '200': { description: Inspection completed }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/dispatch:
+    get:
+      tags: [Dispatch]
+      summary: List dispatches
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: Dispatches }
+    post:
+      tags: [Dispatch]
+      summary: Create a dispatch (idempotent)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispatchInput' }
+      responses:
+        '201': { description: Created }
+  /api/v1/dispatch/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Dispatch]
+      summary: Get a dispatch
+      responses:
+        '200': { description: Dispatch }
+  /api/v1/dispatch/{id}/ready:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Dispatch]
+      summary: Mark a dispatch ready to ship
+      responses:
+        '200': { description: Ready }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/dispatch/{id}/ship:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Dispatch]
+      summary: Ship a dispatch and post the stock movement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                carrier: { type: string }
+                trackingNumber: { type: string }
+      responses:
+        '200': { description: Shipped }
+        '409': { description: Insufficient stock or invalid state }
+
+  /api/v1/reports/executive:
+    get:
+      tags: [Reports]
+      summary: Executive KPI dashboard
+      responses:
+        '200': { description: KPIs, work order/quality breakdown, recent activity }
+  /api/v1/reports/low-stock:
+    get:
+      tags: [Reports]
+      summary: Items at or below reorder point plus safety stock
+      responses:
+        '200': { description: Low stock rows }
+  /api/v1/reports/supplier-performance:
+    get:
+      tags: [Reports]
+      summary: Supplier performance (proxied from analytics service)
+      parameters:
+        - $ref: '#/components/parameters/Days'
+      responses:
+        '200': { description: Supplier performance }
+  /api/v1/reports/inventory-aging:
+    get:
+      tags: [Reports]
+      summary: Inventory aging buckets
+      parameters:
+        - $ref: '#/components/parameters/Days'
+      responses:
+        '200': { description: Aging report }
+  /api/v1/reports/production-yield:
+    get:
+      tags: [Reports]
+      summary: Production yield
+      parameters:
+        - $ref: '#/components/parameters/Days'
+      responses:
+        '200': { description: Yield report }
+  /api/v1/reports/order-fulfillment:
+    get:
+      tags: [Reports]
+      summary: Order fulfilment metrics
+      parameters:
+        - $ref: '#/components/parameters/Days'
+      responses:
+        '200': { description: Fulfilment report }
+  /api/v1/reports/downtime:
+    get:
+      tags: [Reports]
+      summary: Downtime analysis
+      parameters:
+        - $ref: '#/components/parameters/Days'
+      responses:
+        '200': { description: Downtime report }
+
+  /api/v1/planning/mrp:
+    post:
+      tags: [Planning]
+      summary: Run the Python MRP engine
+      description: Proxies to the FastAPI planning service. The engine is pure compute and never writes to PostgreSQL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Demand, on-hand stock, open orders and BOM assumptions
+      responses:
+        '200': { description: MRP plan with planned orders and shortages }
+        '422': { description: Invalid planning input }
+  /api/v1/planning/snapshot:
+    get:
+      tags: [Planning]
+      summary: Internal planning snapshot for the MRP engine
+      responses:
+        '200': { description: Items, balances, open orders and BOMs }
+
+  /api/v1/integrations/jobs:
+    get:
+      tags: [Integrations]
+      summary: List integration jobs
+      responses:
+        '200': { description: Jobs }
+  /api/v1/integrations/jobs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Integrations]
+      summary: Get an integration job and attempts
+      responses:
+        '200': { description: Job }
+  /api/v1/integrations/jobs/{id}/retry:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Integrations]
+      summary: Retry a failed integration job (idempotent)
+      responses:
+        '200': { description: Retried }
+  /api/v1/integrations/suppliers/{supplierId}/sync:
+    parameters:
+      - name: supplierId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Integrations]
+      summary: Queue a supplier master-data sync
+      responses:
+        '202': { description: Queued }
+  /api/v1/integrations/shipping/labels:
+    post:
+      tags: [Integrations]
+      summary: Request a carrier shipping label
+      responses:
+        '201': { description: Label requested }
+  /api/v1/integrations/scan:
+    post:
+      tags: [Integrations]
+      summary: Resolve a barcode/QR scan to a batch or document
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+      responses:
+        '200': { description: Scan resolution }
+  /api/v1/integrations/export/{type}:
+    parameters:
+      - name: type
+        in: path
+        required: true
+        schema: { type: string, enum: [items, suppliers, inventory, purchase-orders, work-orders, ledger] }
+    get:
+      tags: [Integrations]
+      summary: Export data as CSV
+      responses:
+        '200':
+          description: CSV attachment
+          content:
+            text/csv:
+              schema: { type: string }
+  /api/v1/integrations/import/items:
+    post:
+      tags: [Integrations]
+      summary: Import items from CSV
+      requestBody:
+        content:
+          text/csv:
+            schema: { type: string }
+      responses:
+        '200': { description: Import summary }
+
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      summary: List users
+      responses:
+        '200': { description: Users }
+    post:
+      tags: [Admin]
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInput' }
+      responses:
+        '201': { description: Created }
+  /api/v1/admin/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Admin]
+      summary: Update a user, role, plant or warehouse scope
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInput' }
+      responses:
+        '200': { description: Updated }
+  /api/v1/admin/approval-limits:
+    get:
+      tags: [Admin]
+      summary: List approval limits
+      responses:
+        '200': { description: Approval limits }
+    put:
+      tags: [Admin]
+      summary: Replace approval limits
+      responses:
+        '200': { description: Updated }
+  /api/v1/admin/audit:
+    get:
+      tags: [Admin]
+      summary: Query the append-only audit log
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: Audit entries }
+  /api/v1/admin/webhooks:
+    get:
+      tags: [Admin]
+      summary: List inbound webhook deliveries
+      responses:
+        '200': { description: Webhook deliveries }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Search:
+      name: search
+      in: query
+      schema: { type: string, maxLength: 120 }
+    Days:
+      name: days
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 365, default: 30 }
+    PlantId:
+      name: plantId
+      in: query
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: Authentication required or token expired
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Authenticated but not permitted or out of scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Business rule or state transition conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SupplierList:
+      description: Suppliers
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Supplier' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+    ItemList:
+      description: Items
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Item' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+    PurchaseOrderList:
+      description: Purchase orders
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PurchaseOrder' }
+                  meta: { $ref: '#/components/schemas/Meta' }
+  schemas:
+    Success:
+      type: object
+      required: [data]
+      properties:
+        data: {}
+        meta: { $ref: '#/components/schemas/Meta' }
+    Meta:
+      type: object
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string, example: CONFLICT }
+            message: { type: string, example: 'Insufficient stock for BOLT-01: short by 5 PCS' }
+            details: {}
+            requestId: { type: string, format: uuid }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    Session:
+      type: object
+      properties:
+        accessToken: { type: string }
+        user: { $ref: '#/components/schemas/SessionUser' }
+    SessionUser:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        name: { type: string }
+        role:
+          type: string
+          enum: [SUPER_ADMIN, PROCUREMENT_OFFICER, SUPPLIER, WAREHOUSE_OPERATOR, PRODUCTION_PLANNER, QUALITY_INSPECTOR, FINANCE_OFFICER]
+        plantId: { type: string, format: uuid, nullable: true }
+        supplierId: { type: string, format: uuid, nullable: true }
+        department: { type: string, nullable: true }
+        warehouseIds:
+          type: array
+          items: { type: string, format: uuid }
+        permissions:
+          type: array
+          items: { type: string }
+    Supplier:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        contactEmail: { type: string, nullable: true }
+        leadTimeDays: { type: integer }
+        status: { type: string, enum: [ACTIVE, INACTIVE, BLOCKED] }
+    SupplierInput:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, maxLength: 40 }
+        name: { type: string, maxLength: 160 }
+        contactEmail: { type: string, format: email }
+        leadTimeDays: { type: integer, minimum: 0 }
+        status: { type: string, enum: [ACTIVE, INACTIVE, BLOCKED] }
+    Item:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [RAW_MATERIAL, COMPONENT, FINISHED_GOOD, PACKAGING] }
+        baseUom: { type: string }
+        standardCost: { type: string, example: '4.50' }
+        reorderPoint: { type: string }
+        safetyStock: { type: string }
+        requiresInspection: { type: boolean }
+    ItemInput:
+      type: object
+      required: [sku, name, type, baseUom]
+      properties:
+        sku: { type: string, pattern: '^[A-Z0-9._-]+$' }
+        name: { type: string }
+        description: { type: string }
+        type: { type: string, enum: [RAW_MATERIAL, COMPONENT, FINISHED_GOOD, PACKAGING] }
+        baseUom: { type: string }
+        standardCost: { type: number, minimum: 0 }
+        reorderPoint: { type: number, minimum: 0 }
+        safetyStock: { type: number, minimum: 0 }
+        leadTimeDays: { type: integer, minimum: 0 }
+        requiresInspection: { type: boolean }
+        isActive: { type: boolean }
+    PurchaseOrderInput:
+      type: object
+      required: [supplierId, plantId, warehouseId, lines]
+      properties:
+        supplierId: { type: string, format: uuid }
+        plantId: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        expectedDate: { type: string, format: date-time }
+        currency: { type: string, minLength: 3, maxLength: 3, default: USD }
+        notes: { type: string }
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [itemId, quantity, uom, unitCost]
+            properties:
+              itemId: { type: string, format: uuid }
+              quantity: { type: number, exclusiveMinimum: 0 }
+              uom: { type: string }
+              unitCost: { type: number, minimum: 0 }
+    PurchaseOrder:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, example: PO-20260309-AB12C }
+        status:
+          type: string
+          enum: [DRAFT, PENDING_APPROVAL, APPROVED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED, REJECTED]
+        supplierId: { type: string, format: uuid }
+        plantId: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        currency: { type: string }
+        subtotal: { type: string }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/PurchaseOrderLine' }
+    PurchaseOrderLine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        itemId: { type: string, format: uuid }
+        quantity: { type: string }
+        receivedQty: { type: string }
+        uom: { type: string }
+        unitCost: { type: string }
+    GoodsReceiptInput:
+      type: object
+      required: [purchaseOrderId, binId, idempotencyKey, lines]
+      properties:
+        purchaseOrderId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        idempotencyKey: { type: string, maxLength: 120 }
+        notes: { type: string }
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [purchaseOrderLineId, quantity, acceptedQty]
+            properties:
+              purchaseOrderLineId: { type: string, format: uuid }
+              quantity: { type: number, exclusiveMinimum: 0 }
+              acceptedQty: { type: number, minimum: 0 }
+              rejectedQty: { type: number, minimum: 0, default: 0 }
+              lotNumber: { type: string }
+              expiryDate: { type: string, format: date }
+    AdjustmentInput:
+      type: object
+      required: [itemId, warehouseId, binId, quantityDelta, reason, idempotencyKey]
+      properties:
+        itemId: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        batchId: { type: string, format: uuid }
+        quantityDelta: { type: number }
+        uom: { type: string }
+        reason: { type: string }
+        idempotencyKey: { type: string }
+    BomInput:
+      type: object
+      required: [itemId, outputQty, outputUom, lines]
+      properties:
+        itemId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        outputQty: { type: number, exclusiveMinimum: 0 }
+        outputUom: { type: string }
+        effectiveFrom: { type: string, format: date-time }
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [componentItemId, quantity, uom]
+            properties:
+              componentItemId: { type: string, format: uuid }
+              quantity: { type: number, exclusiveMinimum: 0 }
+              uom: { type: string }
+              scrapPercent: { type: number, minimum: 0, maximum: 100 }
+    WorkOrderInput:
+      type: object
+      required: [itemId, bomVersionId, plantId, warehouseId, outputBinId, quantityPlanned]
+      properties:
+        itemId: { type: string, format: uuid }
+        bomVersionId: { type: string, format: uuid }
+        plantId: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        outputBinId: { type: string, format: uuid }
+        quantityPlanned: { type: number, exclusiveMinimum: 0 }
+        priority: { type: integer, minimum: 1, maximum: 5, default: 3 }
+        dueDate: { type: string, format: date-time }
+        notes: { type: string }
+    InspectionInput:
+      type: object
+      required: [type, itemId, sampledQty]
+      properties:
+        type: { type: string, enum: [INCOMING, IN_PROCESS, FINAL] }
+        itemId: { type: string, format: uuid }
+        batchId: { type: string, format: uuid }
+        workOrderId: { type: string, format: uuid }
+        productionBatchId: { type: string, format: uuid }
+        sampledQty: { type: number, exclusiveMinimum: 0 }
+        notes: { type: string }
+    InspectionResultInput:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [PASSED, FAILED, PARTIAL] }
+        rejectedQty: { type: number, minimum: 0 }
+        notes: { type: string }
+        results:
+          type: array
+          items:
+            type: object
+            required: [parameter, passed]
+            properties:
+              parameter: { type: string }
+              expectedValue: { type: string }
+              actualValue: { type: string }
+              passed: { type: boolean }
+    DispatchInput:
+      type: object
+      required: [plantId, warehouseId, idempotencyKey, lines]
+      properties:
+        plantId: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        workOrderId: { type: string, format: uuid }
+        idempotencyKey: { type: string }
+        carrier: { type: string }
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [itemId, batchId, quantity, uom]
+            properties:
+              itemId: { type: string, format: uuid }
+              batchId: { type: string, format: uuid }
+              quantity: { type: number, exclusiveMinimum: 0 }
+              uom: { type: string }
+    UserInput:
+      type: object
+      required: [email, name, role]
+      properties:
+        email: { type: string, format: email }
+        name: { type: string }
+        password: { type: string, format: password }
+        role:
+          type: string
+          enum: [SUPER_ADMIN, PROCUREMENT_OFFICER, SUPPLIER, WAREHOUSE_OPERATOR, PRODUCTION_PLANNER, QUALITY_INSPECTOR, FINANCE_OFFICER]
+        plantId: { type: string, format: uuid, nullable: true }
+        supplierId: { type: string, format: uuid, nullable: true }
+        department: { type: string }
+        warehouseIds:
+          type: array
+          items: { type: string, format: uuid }
+        isActive: { type: boolean }

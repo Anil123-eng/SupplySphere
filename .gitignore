@@ -1,0 +1,45 @@
+# dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# builds
+dist/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+
+# environments and secrets
+.env
+.env.*
+!.env.example
+!.env.test.example
+*.pem
+*.key
+
+# test artifacts
+playwright-report/
+test-results/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+htmlcov/
+.coverage
+
+# runtime data
+postgres-data/
+redis-data/
+backups/
+logs/
+*.log
+uploads/
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

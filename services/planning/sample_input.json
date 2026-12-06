@@ -1,0 +1,53 @@
+{
+  "horizonDays": 14,
+  "items": [
+    {
+      "itemId": "fin-frame",
+      "sku": "FIN-FRAME-700C",
+      "onHand": 15,
+      "reorderPoint": 20,
+      "safetyStock": 10,
+      "leadTimeDays": 3,
+      "unitCost": 32.5
+    },
+    {
+      "itemId": "raw-alum",
+      "sku": "RAW-ALUM-6061",
+      "onHand": 120,
+      "reorderPoint": 500,
+      "safetyStock": 200,
+      "leadTimeDays": 7,
+      "unitCost": 4.2
+    },
+    {
+      "itemId": "comp-bolt",
+      "sku": "COMP-BOLT-M8",
+      "onHand": 3000,
+      "reorderPoint": 4000,
+      "safetyStock": 1000,
+      "leadTimeDays": 10,
+      "unitCost": 0.15
+    }
+  ],
+  "demands": [
+    { "itemId": "fin-frame", "quantity": 100, "dueInDays": 5 }
+  ],
+  "openSupply": [
+    { "itemId": "raw-alum", "quantity": 800, "expectedInDays": 4 },
+    { "itemId": "comp-bolt", "quantity": 2000, "expectedInDays": 6 }
+  ],
+  "boms": [
+    {
+      "parentItemId": "fin-frame",
+      "outputQty": 1,
+      "components": [
+        { "itemId": "raw-alum", "quantity": 4, "scrapPercent": 2 },
+        { "itemId": "comp-bolt", "quantity": 8, "scrapPercent": 1 }
+      ]
+    }
+  ],
+  "capacity": [
+    { "weekStart": "2026-12-07", "availableHours": 400, "requiredHours": 360 },
+    { "weekStart": "2026-12-14", "availableHours": 400, "requiredHours": 455 }
+  ]
+}

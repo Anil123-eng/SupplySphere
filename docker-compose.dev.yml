@@ -1,0 +1,59 @@
+# Development infrastructure only.
+# Usage: docker compose -f docker-compose.dev.yml up -d
+#
+# The host ports match the defaults documented in README:
+#   PostgreSQL -> localhost:5432
+#   Redis      -> localhost:6380
+name: supplysphere-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: supplysphere-postgres-dev
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-supplysphere}
+      POSTGRES_USER: ${POSTGRES_USER:-supplysphere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdevpassword}
+      ANALYTICS_DB_USER: ${ANALYTICS_DB_USER:-supplysphere_readonly}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-localreadonlypassword}
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-dev-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-supplysphere} -d ${POSTGRES_DB:-supplysphere}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: supplysphere-redis-dev
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6380:6379'
+    volumes:
+      - redis-dev-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Optional deterministic supplier/carrier sandbox used by integration tests
+  # and the integration module. The API points at localhost:4010 in dev.
+  supplier-sandbox:
+    image: mockserver/mockserver:5.15.0
+    container_name: supplysphere-sandbox-dev
+    environment:
+      MOCKSERVER_INITIALIZATION_JSON_PATH: /config/expectations.json
+      MOCKSERVER_LOG_LEVEL: WARN
+    ports:
+      - '4010:1080'
+    volumes:
+      - ./infra/sandbox:/config:ro
+
+volumes:
+  postgres-dev-data:
+  redis-dev-data:

@@ -1,0 +1,812 @@
+// SupplySphere system-of-record schema.
+// Ownership: the Express API is the only writer. Python services are read-only
+// consumers (analytics) or pure compute services (planning).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  PROCUREMENT_OFFICER
+  SUPPLIER
+  WAREHOUSE_OPERATOR
+  PRODUCTION_PLANNER
+  QUALITY_INSPECTOR
+  FINANCE_OFFICER
+}
+
+enum ItemType {
+  RAW_MATERIAL
+  COMPONENT
+  FINISHED_GOOD
+  PACKAGING
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+  REJECTED
+}
+
+enum ReceiptStatus {
+  POSTED
+  VOIDED
+}
+
+enum BatchStatus {
+  QUARANTINE
+  AVAILABLE
+  HOLD
+  CONSUMED
+  REJECTED
+}
+
+enum StockReferenceType {
+  GOODS_RECEIPT
+  MATERIAL_CONSUMPTION
+  PRODUCTION_OUTPUT
+  STOCK_ADJUSTMENT
+  DISPATCH
+  RESERVATION_RELEASE
+  PRODUCTION_SCRAP
+}
+
+enum BomStatus {
+  DRAFT
+  APPROVED
+  RETIRED
+}
+
+enum WorkOrderStatus {
+  DRAFT
+  RESERVED
+  RELEASED
+  IN_PROGRESS
+  QUALITY_HOLD
+  COMPLETED
+  DISPATCH_READY
+  CANCELLED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CONSUMED
+  RELEASED
+}
+
+enum InspectionStatus {
+  PENDING
+  PASSED
+  FAILED
+  ON_HOLD
+}
+
+enum InspectionType {
+  INCOMING
+  IN_PROCESS
+  FINAL
+}
+
+enum DispatchStatus {
+  DRAFT
+  PICKED
+  READY
+  DISPATCHED
+  CANCELLED
+}
+
+enum IntegrationJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  RETRYING
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+  plantId      String?  @db.Uuid
+  supplierId   String?  @db.Uuid
+  department   String?
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  plant           Plant?               @relation(fields: [plantId], references: [id])
+  supplier        Supplier?            @relation(fields: [supplierId], references: [id])
+  warehouseAccess UserWarehouseAccess[]
+  refreshTokens   RefreshToken[]
+
+  @@index([role, plantId])
+  @@index([supplierId])
+}
+
+model UserWarehouseAccess {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  warehouseId String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, warehouseId])
+  @@index([warehouseId])
+}
+
+model RefreshToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  replacedById String?   @db.Uuid
+  userAgent   String?
+  ipAddress   String?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model Plant {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  timezone  String   @default("UTC")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users          User[]
+  warehouses     Warehouse[]
+  purchaseOrders PurchaseOrder[]
+  workOrders     WorkOrder[]
+  dispatches     Dispatch[]
+  approvalLimits ApprovalLimit[]
+  downtimeEvents DowntimeEvent[]
+}
+
+model Warehouse {
+  id        String   @id @default(uuid()) @db.Uuid
+  plantId   String   @db.Uuid
+  code      String
+  name      String
+  type      String   @default("RAW")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  plant             Plant                @relation(fields: [plantId], references: [id])
+  bins              Bin[]
+  balances          InventoryBalance[]
+  ledgerEntries     StockLedgerEntry[]
+  purchaseOrders    PurchaseOrder[]
+  receipts          GoodsReceipt[]
+  workOrders        WorkOrder[]
+  productionBatches ProductionBatch[]
+  dispatches        Dispatch[]
+  userAccess        UserWarehouseAccess[]
+
+  @@unique([plantId, code])
+  @@index([plantId])
+}
+
+model Bin {
+  id          String   @id @default(uuid()) @db.Uuid
+  warehouseId String   @db.Uuid
+  code        String
+  zone        String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  warehouse         Warehouse            @relation(fields: [warehouseId], references: [id])
+  balances          InventoryBalance[]
+  receipts          GoodsReceipt[]
+  productionBatches ProductionBatch[]
+  workOrders        WorkOrder[]
+
+  @@unique([warehouseId, code])
+}
+
+model Supplier {
+  id                     String   @id @default(uuid()) @db.Uuid
+  code                   String   @unique
+  name                   String
+  contactEmail           String
+  contactPhone           String?
+  status                 String   @default("ACTIVE")
+  performanceScore       Decimal? @db.Decimal(5, 2)
+  onTimeDeliveryRate     Decimal? @db.Decimal(5, 2)
+  qualityAcceptanceRate  Decimal? @db.Decimal(5, 2)
+  leadTimeDays           Int      @default(7)
+  externalId             String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  batches        Batch[]
+  users          User[]
+  integrationJobs IntegrationJob[]
+
+  @@index([status])
+}
+
+model Item {
+  id                 String   @id @default(uuid()) @db.Uuid
+  sku                String   @unique
+  name               String
+  description        String?
+  type               ItemType
+  baseUom            String
+  standardCost       Decimal  @default(0) @db.Decimal(18, 6)
+  reorderPoint       Decimal  @default(0) @db.Decimal(18, 6)
+  safetyStock        Decimal  @default(0) @db.Decimal(18, 6)
+  leadTimeDays       Int      @default(0)
+  requiresInspection Boolean  @default(false)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  purchaseOrderLines PurchaseOrderLine[]
+  receiptLines       GoodsReceiptLine[]
+  batches            Batch[]
+  balances           InventoryBalance[]
+  ledgerEntries      StockLedgerEntry[]
+  boms               Bom[]
+  bomLines           BomLine[]
+  workOrders         WorkOrder[]
+  reservations       MaterialReservation[]
+  consumptions       MaterialConsumption[]
+  productionBatches  ProductionBatch[]
+  inspections        QualityInspection[]
+  dispatchLines      DispatchLine[]
+  conversions        UomConversion[]
+
+  @@index([type, isActive])
+}
+
+model UomConversion {
+  id         String  @id @default(uuid()) @db.Uuid
+  itemId     String  @db.Uuid
+  fromUom    String
+  toUom      String
+  factor     Decimal @db.Decimal(18, 8)
+  createdAt  DateTime @default(now())
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, fromUom, toUom])
+}
+
+model PurchaseOrder {
+  id              String              @id @default(uuid()) @db.Uuid
+  number          String              @unique
+  supplierId      String              @db.Uuid
+  plantId         String              @db.Uuid
+  warehouseId     String              @db.Uuid
+  status          PurchaseOrderStatus @default(DRAFT)
+  currency        String              @default("USD")
+  subtotal        Decimal             @db.Decimal(18, 2)
+  expectedDate    DateTime?
+  notes           String?
+  requestedById   String              @db.Uuid
+  approvedById    String?             @db.Uuid
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  supplier  Supplier             @relation(fields: [supplierId], references: [id])
+  plant     Plant                @relation(fields: [plantId], references: [id])
+  warehouse Warehouse            @relation(fields: [warehouseId], references: [id])
+  lines     PurchaseOrderLine[]
+  receipts  GoodsReceipt[]
+
+  @@index([supplierId, status])
+  @@index([plantId, status])
+  @@index([requestedById])
+}
+
+model PurchaseOrderLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  purchaseOrderId String  @db.Uuid
+  itemId          String  @db.Uuid
+  quantity        Decimal @db.Decimal(18, 6)
+  receivedQty     Decimal @default(0) @db.Decimal(18, 6)
+  uom             String
+  unitCost        Decimal @db.Decimal(18, 6)
+  lineTotal       Decimal @db.Decimal(18, 2)
+  createdAt       DateTime @default(now())
+
+  purchaseOrder PurchaseOrder     @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  item          Item              @relation(fields: [itemId], references: [id])
+  receiptLines  GoodsReceiptLine[]
+
+  @@index([purchaseOrderId])
+  @@index([itemId])
+}
+
+model GoodsReceipt {
+  id             String        @id @default(uuid()) @db.Uuid
+  receiptNumber  String        @unique
+  purchaseOrderId String       @db.Uuid
+  warehouseId    String        @db.Uuid
+  binId          String        @db.Uuid
+  status         ReceiptStatus @default(POSTED)
+  idempotencyKey String        @unique
+  receivedById   String        @db.Uuid
+  receivedAt     DateTime      @default(now())
+  notes          String?
+  createdAt      DateTime      @default(now())
+
+  purchaseOrder PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
+  warehouse     Warehouse          @relation(fields: [warehouseId], references: [id])
+  bin           Bin                @relation(fields: [binId], references: [id])
+  lines         GoodsReceiptLine[]
+
+  @@index([purchaseOrderId])
+  @@index([warehouseId, receivedAt])
+}
+
+model GoodsReceiptLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  goodsReceiptId  String  @db.Uuid
+  purchaseOrderLineId String @db.Uuid
+  itemId          String  @db.Uuid
+  quantity        Decimal @db.Decimal(18, 6)
+  acceptedQty     Decimal @db.Decimal(18, 6)
+  rejectedQty     Decimal @default(0) @db.Decimal(18, 6)
+  uom             String
+  lotNumber       String?
+  batchId         String? @unique @db.Uuid
+
+  goodsReceipt     GoodsReceipt    @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  purchaseOrderLine PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id])
+  item             Item            @relation(fields: [itemId], references: [id])
+  batch            Batch?          @relation(fields: [batchId], references: [id])
+
+  @@index([goodsReceiptId])
+  @@index([itemId])
+}
+
+model Batch {
+  id                 String      @id @default(uuid()) @db.Uuid
+  batchNumber        String
+  itemId             String      @db.Uuid
+  supplierId         String?     @db.Uuid
+  status             BatchStatus @default(QUARANTINE)
+  manufacturedAt     DateTime?
+  receivedAt         DateTime    @default(now())
+  expiryAt           DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  item          Item               @relation(fields: [itemId], references: [id])
+  supplier      Supplier?          @relation(fields: [supplierId], references: [id])
+  receiptLine   GoodsReceiptLine?
+  productionBatch ProductionBatch?
+  balances      InventoryBalance[]
+  ledgerEntries StockLedgerEntry[]
+  allocations   ReservationAllocation[]
+  consumptions  MaterialConsumption[]
+  inspections   QualityInspection[]
+  dispatchLines DispatchLine[]
+
+  @@unique([itemId, batchNumber])
+  @@index([status, expiryAt])
+  @@index([supplierId])
+}
+
+model InventoryBalance {
+  id               String   @id @default(uuid()) @db.Uuid
+  itemId           String   @db.Uuid
+  warehouseId      String   @db.Uuid
+  binId            String   @db.Uuid
+  batchId          String   @db.Uuid
+  onHandQuantity   Decimal  @default(0) @db.Decimal(18, 6)
+  reservedQuantity Decimal  @default(0) @db.Decimal(18, 6)
+  version          Int      @default(0)
+  updatedAt        DateTime @updatedAt
+
+  item      Item      @relation(fields: [itemId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  bin       Bin       @relation(fields: [binId], references: [id])
+  batch     Batch     @relation(fields: [batchId], references: [id])
+  allocations ReservationAllocation[]
+
+  @@unique([itemId, warehouseId, binId, batchId])
+  @@index([warehouseId, itemId])
+  @@index([itemId])
+}
+
+model StockAdjustment {
+  id               String   @id @default(uuid()) @db.Uuid
+  adjustmentNumber String   @unique
+  idempotencyKey   String   @unique
+  itemId           String   @db.Uuid
+  warehouseId      String   @db.Uuid
+  binId            String   @db.Uuid
+  batchId          String   @db.Uuid
+  quantityDelta    Decimal  @db.Decimal(18, 6)
+  reason           String
+  actorId          String   @db.Uuid
+  ledgerEntryId    Int?
+  createdAt        DateTime @default(now())
+
+  @@index([itemId, warehouseId, createdAt])
+}
+
+model StockLedgerEntry {
+  id            Int               @id @default(autoincrement())
+  itemId        String            @db.Uuid
+  warehouseId   String            @db.Uuid
+  binId         String            @db.Uuid
+  batchId       String            @db.Uuid
+  quantityDelta Decimal           @db.Decimal(18, 6)
+  uom           String
+  balanceAfter  Decimal           @db.Decimal(18, 6)
+  referenceType StockReferenceType
+  referenceId   String            @db.Uuid
+  reason        String?
+  actorId       String            @db.Uuid
+  requestId     String?
+  createdAt     DateTime          @default(now())
+
+  item      Item      @relation(fields: [itemId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+  batch     Batch     @relation(fields: [batchId], references: [id])
+
+  @@index([itemId, warehouseId, createdAt])
+  @@index([batchId])
+  @@index([referenceType, referenceId])
+}
+
+model Bom {
+  id            String    @id @default(uuid()) @db.Uuid
+  itemId        String    @db.Uuid
+  version       Int
+  status        BomStatus @default(DRAFT)
+  outputQty     Decimal   @default(1) @db.Decimal(18, 6)
+  outputUom     String
+  effectiveFrom DateTime?
+  approvedById  String?   @db.Uuid
+  approvedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  item      Item       @relation(fields: [itemId], references: [id])
+  lines     BomLine[]
+  workOrders WorkOrder[]
+
+  @@unique([itemId, version])
+  @@index([itemId, status])
+}
+
+model BomLine {
+  id            String  @id @default(uuid()) @db.Uuid
+  bomId         String  @db.Uuid
+  componentItemId String @db.Uuid
+  quantity      Decimal @db.Decimal(18, 6)
+  uom           String
+  scrapPercent  Decimal @default(0) @db.Decimal(5, 2)
+  createdAt     DateTime @default(now())
+
+  bom       Bom  @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  component Item @relation(fields: [componentItemId], references: [id])
+
+  @@unique([bomId, componentItemId])
+  @@index([componentItemId])
+}
+
+model WorkOrder {
+  id               String          @id @default(uuid()) @db.Uuid
+  number           String          @unique
+  itemId           String          @db.Uuid
+  bomVersionId     String          @db.Uuid
+  plantId          String          @db.Uuid
+  warehouseId      String          @db.Uuid
+  outputBinId      String?         @db.Uuid
+  status           WorkOrderStatus @default(DRAFT)
+  quantityPlanned  Decimal         @db.Decimal(18, 6)
+  quantityProduced Decimal         @default(0) @db.Decimal(18, 6)
+  quantityRejected Decimal         @default(0) @db.Decimal(18, 6)
+  priority         Int             @default(3)
+  dueDate          DateTime?
+  plannedStart     DateTime?
+  plannedEnd       DateTime?
+  releasedAt       DateTime?
+  completedAt      DateTime?
+  createdById      String          @db.Uuid
+  notes            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  item       Item      @relation(fields: [itemId], references: [id])
+  bom        Bom       @relation(fields: [bomVersionId], references: [id])
+  plant      Plant     @relation(fields: [plantId], references: [id])
+  warehouse  Warehouse @relation(fields: [warehouseId], references: [id])
+  outputBin  Bin?      @relation(fields: [outputBinId], references: [id])
+  reservations    MaterialReservation[]
+  consumptions    MaterialConsumption[]
+  productionBatches ProductionBatch[]
+  inspections     QualityInspection[]
+  dispatches      Dispatch[]
+  downtimeEvents  DowntimeEvent[]
+
+  @@index([status, dueDate])
+  @@index([plantId, status])
+}
+
+model MaterialReservation {
+  id           String            @id @default(uuid()) @db.Uuid
+  workOrderId  String            @db.Uuid
+  itemId       String            @db.Uuid
+  requiredQty  Decimal           @db.Decimal(18, 6)
+  reservedQty  Decimal           @default(0) @db.Decimal(18, 6)
+  status       ReservationStatus @default(ACTIVE)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  workOrder  WorkOrder              @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  item       Item                   @relation(fields: [itemId], references: [id])
+  allocations ReservationAllocation[]
+  consumptions MaterialConsumption[]
+
+  @@unique([workOrderId, itemId])
+  @@index([itemId, status])
+}
+
+model ReservationAllocation {
+  id                 String  @id @default(uuid()) @db.Uuid
+  reservationId      String  @db.Uuid
+  inventoryBalanceId String  @db.Uuid
+  batchId            String  @db.Uuid
+  quantity           Decimal @db.Decimal(18, 6)
+  createdAt          DateTime @default(now())
+
+  reservation      MaterialReservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  inventoryBalance InventoryBalance    @relation(fields: [inventoryBalanceId], references: [id])
+  batch            Batch               @relation(fields: [batchId], references: [id])
+
+  @@unique([reservationId, inventoryBalanceId])
+  @@index([batchId])
+}
+
+model MaterialConsumption {
+  id            String   @id @default(uuid()) @db.Uuid
+  workOrderId   String   @db.Uuid
+  reservationId String?  @db.Uuid
+  itemId        String   @db.Uuid
+  batchId       String   @db.Uuid
+  quantity      Decimal  @db.Decimal(18, 6)
+  uom           String
+  consumedById  String   @db.Uuid
+  consumedAt    DateTime @default(now())
+
+  workOrder   WorkOrder            @relation(fields: [workOrderId], references: [id])
+  reservation MaterialReservation? @relation(fields: [reservationId], references: [id])
+  item        Item                 @relation(fields: [itemId], references: [id])
+  batch       Batch                @relation(fields: [batchId], references: [id])
+
+  @@index([workOrderId])
+  @@index([batchId])
+}
+
+model ProductionBatch {
+  id               String      @id @default(uuid()) @db.Uuid
+  workOrderId      String      @db.Uuid
+  batchId          String      @unique @db.Uuid
+  itemId           String      @db.Uuid
+  warehouseId      String      @db.Uuid
+  binId            String      @db.Uuid
+  batchNumber      String      @unique
+  quantityProduced Decimal     @db.Decimal(18, 6)
+  quantityRejected Decimal     @default(0) @db.Decimal(18, 6)
+  status           BatchStatus @default(QUARANTINE)
+  producedAt       DateTime    @default(now())
+  releasedAt       DateTime?
+
+  workOrder  WorkOrder  @relation(fields: [workOrderId], references: [id])
+  batch      Batch      @relation(fields: [batchId], references: [id])
+  item       Item       @relation(fields: [itemId], references: [id])
+  warehouse  Warehouse  @relation(fields: [warehouseId], references: [id])
+  bin        Bin        @relation(fields: [binId], references: [id])
+  inspections QualityInspection[]
+
+  @@index([workOrderId])
+  @@index([status])
+}
+
+model QualityInspection {
+  id                String           @id @default(uuid()) @db.Uuid
+  inspectionNumber  String           @unique
+  type              InspectionType
+  itemId            String           @db.Uuid
+  batchId           String?          @db.Uuid
+  workOrderId       String?          @db.Uuid
+  productionBatchId String?          @db.Uuid
+  status            InspectionStatus @default(PENDING)
+  sampledQty        Decimal          @db.Decimal(18, 6)
+  rejectedQty       Decimal          @default(0) @db.Decimal(18, 6)
+  notes             String?
+  inspectorId       String?          @db.Uuid
+  completedAt       DateTime?
+  createdAt         DateTime         @default(now())
+
+  item            Item             @relation(fields: [itemId], references: [id])
+  batch           Batch?           @relation(fields: [batchId], references: [id])
+  workOrder       WorkOrder?       @relation(fields: [workOrderId], references: [id])
+  productionBatch ProductionBatch? @relation(fields: [productionBatchId], references: [id])
+  results         QualityResult[]
+
+  @@index([status, type])
+  @@index([batchId])
+}
+
+model QualityResult {
+  id            String   @id @default(uuid()) @db.Uuid
+  inspectionId  String   @db.Uuid
+  parameter     String
+  expectedValue String
+  actualValue   String
+  passed        Boolean
+  createdAt     DateTime @default(now())
+
+  inspection QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  @@index([inspectionId])
+}
+
+model Dispatch {
+  id             String         @id @default(uuid()) @db.Uuid
+  dispatchNumber String         @unique
+  plantId        String         @db.Uuid
+  warehouseId    String         @db.Uuid
+  workOrderId    String?        @db.Uuid
+  status         DispatchStatus @default(DRAFT)
+  carrier        String?
+  trackingNumber String?
+  idempotencyKey String?        @unique
+  createdById    String         @db.Uuid
+  dispatchedAt   DateTime?
+  createdAt      DateTime       @default(now())
+
+  plant     Plant      @relation(fields: [plantId], references: [id])
+  warehouse Warehouse  @relation(fields: [warehouseId], references: [id])
+  workOrder WorkOrder? @relation(fields: [workOrderId], references: [id])
+  lines     DispatchLine[]
+
+  @@index([status, createdAt])
+  @@index([workOrderId])
+}
+
+model DispatchLine {
+  id          String   @id @default(uuid()) @db.Uuid
+  dispatchId  String   @db.Uuid
+  itemId      String   @db.Uuid
+  batchId     String   @db.Uuid
+  quantity    Decimal  @db.Decimal(18, 6)
+  uom         String
+  createdAt   DateTime @default(now())
+
+  dispatch Dispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  item     Item     @relation(fields: [itemId], references: [id])
+  batch    Batch    @relation(fields: [batchId], references: [id])
+
+  @@unique([dispatchId, batchId])
+  @@index([batchId])
+}
+
+model DowntimeEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  plantId     String    @db.Uuid
+  workOrderId String?   @db.Uuid
+  reason      String
+  category    String
+  startedAt   DateTime
+  endedAt     DateTime?
+  minutes     Int?
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  plant     Plant      @relation(fields: [plantId], references: [id])
+  workOrder WorkOrder? @relation(fields: [workOrderId], references: [id])
+
+  @@index([plantId, startedAt])
+}
+
+model ApprovalLimit {
+  id        String   @id @default(uuid()) @db.Uuid
+  role      Role
+  plantId   String?  @db.Uuid
+  maxAmount Decimal  @db.Decimal(18, 2)
+  currency  String   @default("USD")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  plant Plant? @relation(fields: [plantId], references: [id])
+
+  @@index([role, plantId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String   @db.Uuid
+  action      String
+  entityType  String
+  entityId    String
+  plantId     String?  @db.Uuid
+  warehouseId String?  @db.Uuid
+  before      Json?
+  after       Json?
+  requestId   String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}
+
+model IntegrationJob {
+  id             String               @id @default(uuid()) @db.Uuid
+  queue          String
+  name           String
+  idempotencyKey String               @unique
+  status         IntegrationJobStatus @default(QUEUED)
+  payload        Json
+  result         Json?
+  error          String?
+  attempts       Int                  @default(0)
+  maxAttempts    Int                  @default(3)
+  supplierId     String?              @db.Uuid
+  createdById    String?              @db.Uuid
+  scheduledAt    DateTime             @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime             @default(now())
+
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+
+  @@index([status, scheduledAt])
+  @@index([supplierId])
+}
+
+model WebhookEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  provider       String
+  externalId     String
+  eventType      String
+  payload        Json
+  signatureValid Boolean       @default(false)
+  status         WebhookStatus @default(RECEIVED)
+  processedAt    DateTime?
+  error          String?
+  createdAt      DateTime      @default(now())
+
+  @@unique([provider, externalId])
+  @@index([status, createdAt])
+}

@@ -1,0 +1,46 @@
+groups:
+  - name: supplysphere
+    rules:
+      - alert: SupplySphereApiDown
+        expr: up{job="supplysphere-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: SupplySphere API is not scrapeable
+          description: Prometheus has failed to scrape the API for two minutes.
+
+      - alert: SupplySphereHighErrorRate
+        expr: |
+          sum(rate(supplysphere_http_requests_total{status=~"5.."}[5m]))
+            /
+          clamp_min(sum(rate(supplysphere_http_requests_total[5m])), 0.001)
+            > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: API 5xx rate above 5%
+          description: More than 5% of requests have failed for five minutes.
+
+      - alert: SupplySphereSlowRequests
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(supplysphere_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: p95 latency above 2s
+          description: API p95 request latency has exceeded two seconds for ten minutes.
+
+      - alert: SupplySphereReservationIntegrity
+        expr: increase(supplysphere_http_requests_total{route=~".*inventory/reconcile.*", status="200"}[1h]) == 0
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: Inventory reconciliation has not run recently
+          description: Schedule the reconciliation job or verify the admin dashboard.

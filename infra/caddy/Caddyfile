@@ -1,0 +1,34 @@
+{
+	# SupplySphere edge proxy.
+	# SITE_DOMAIN may be a hostname (automatic HTTPS) or ":80" for local runs.
+	{$SITE_DOMAIN:localhost} {
+		encode zstd gzip
+
+		header {
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			-Server
+		}
+
+		# API, docs and metrics are never proxied through the browser origin
+		# except for /api/* which the SPA calls.
+		handle /api/* {
+			reverse_proxy api:4000
+		}
+
+		handle /api-docs* {
+			reverse_proxy api:4000
+		}
+
+		handle {
+			reverse_proxy web:3000
+		}
+
+		log {
+			output stdout
+			format json
+		}
+	}
+}

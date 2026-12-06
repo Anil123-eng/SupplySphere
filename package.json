@@ -1,0 +1,43 @@
+{
+  "name": "supplysphere",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SupplySphere - procurement, warehouse, production planning and quality management platform",
+  "workspaces": [
+    "apps/web",
+    "services/api"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @supplysphere/api\" \"npm run dev -w @supplysphere/web\"",
+    "build": "npm run build -w @supplysphere/api && npm run build -w @supplysphere/web",
+    "test": "npm run test -w @supplysphere/api && npm run test -w @supplysphere/web",
+    "test:api": "npm run test -w @supplysphere/api",
+    "test:web": "npm run test -w @supplysphere/web",
+    "test:python": "python -m pytest services/planning/tests services/analytics/tests -q",
+    "test:e2e": "npm run test:e2e -w @supplysphere/web",
+    "lint": "npm run lint -w @supplysphere/api && npm run lint -w @supplysphere/web",
+    "typecheck": "npm run typecheck -w @supplysphere/api && npm run typecheck -w @supplysphere/web",
+    "db:generate": "npm run db:generate -w @supplysphere/api",
+    "db:migrate": "npm run db:migrate -w @supplysphere/api",
+    "db:deploy": "npm run db:deploy -w @supplysphere/api",
+    "db:seed": "npm run db:seed -w @supplysphere/api",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yml,yaml,css}\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.5.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true,
+    "msgpackr-extract@3.0.7": true,
+    "@scarf/scarf": false
+  }
+}
