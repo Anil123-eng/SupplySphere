@@ -57,4 +57,9 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r services/planning/requirements.txt -r services/analytics/requirements.txt
-      - run: python -m pytest services/planning/tests services/analytics/tests -q
+      - name: Test planning service
+        run: python -m pytest tests -q
+        working-directory: services/planning
+      - name: Test analytics service
+        run: python -m pytest tests -q
+        working-directory: services/analytics

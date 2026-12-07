@@ -13,7 +13,7 @@
     "test": "npm run test -w @supplysphere/api && npm run test -w @supplysphere/web",
     "test:api": "npm run test -w @supplysphere/api",
     "test:web": "npm run test -w @supplysphere/web",
-    "test:python": "python -m pytest services/planning/tests services/analytics/tests -q",
+    "test:python": "cd services/planning && python -m pytest tests -q && cd ../analytics && python -m pytest tests -q",
     "test:e2e": "npm run test:e2e -w @supplysphere/web",
     "lint": "npm run lint -w @supplysphere/api && npm run lint -w @supplysphere/web",
     "typecheck": "npm run typecheck -w @supplysphere/api && npm run typecheck -w @supplysphere/web",
