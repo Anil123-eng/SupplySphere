@@ -7,6 +7,24 @@ on:
 jobs:
   api:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: supplysphere_test
+          POSTGRES_USER: supplysphere
+          POSTGRES_PASSWORD: localdevpassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supplysphere -d supplysphere_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://supplysphere:localdevpassword@localhost:5432/supplysphere_test?schema=public
+      DATABASE_URL: postgresql://supplysphere:localdevpassword@localhost:5432/supplysphere_test?schema=public
+      DIRECT_URL: postgresql://supplysphere:localdevpassword@localhost:5432/supplysphere_test?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,6 +35,7 @@ jobs:
       - run: npm run db:generate -w @supplysphere/api
       - run: npm run lint -w @supplysphere/api
       - run: npm run typecheck -w @supplysphere/api
+      - run: npm run db:deploy -w @supplysphere/api
       - run: npm run test -w @supplysphere/api
   web:
     runs-on: ubuntu-latest

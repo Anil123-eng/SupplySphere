@@ -14,6 +14,9 @@ const TEST_DATABASE_URL =
 
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = TEST_DATABASE_URL;
+// The Prisma schema declares directUrl; point it at the same test database so
+// migrations and the client never fall back to a missing DIRECT_URL.
+process.env.DIRECT_URL = process.env.DIRECT_URL ?? TEST_DATABASE_URL;
 process.env.JWT_ACCESS_SECRET = 'test-access-secret-that-is-long-enough-for-hs256';
 process.env.DOCS_ENABLED = 'false';
 process.env.LOG_LEVEL = process.env.TEST_LOG_LEVEL ?? 'silent';
